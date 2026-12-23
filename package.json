@@ -1,0 +1,84 @@
+{
+  "name": "dsh-subagent-codex-cli",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "DSH 插件与预设：DSH 做总控与验收，指挥本地 Codex CLI 专职编码排错，支持在新会话中分别选择主模型、子智能体模型与思考强度。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "agent-preset",
+    "preset",
+    "codex",
+    "codex-cli",
+    "subagent"
+  ],
+  "author": "nzyaltair",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nzyaltair/dsh-subagent-codex-cli.git"
+  },
+  "homepage": "https://github.com/nzyaltair/dsh-subagent-codex-cli#readme",
+  "bugs": {
+    "url": "https://github.com/nzyaltair/dsh-subagent-codex-cli/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0",
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "verify": "node --test test/*.test.mjs && node scripts/verify-package.mjs"
+  },
+  "files": [
+    "lib/",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "main": "./lib/bundle.js",
+  "exports": {
+    ".": {
+      "default": "./lib/bundle.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./tool": {
+      "default": "./lib/codex-tool.js"
+    },
+    "./host": {
+      "default": "./lib/host.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  }
+}

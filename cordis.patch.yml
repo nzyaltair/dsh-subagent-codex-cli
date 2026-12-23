@@ -1,0 +1,125 @@
+# dsh-subagent-codex-cli —— DSH 组合包补丁层（bundle patch）
+# 注册专属预设「Codex CLI 协同工程师」及宿主运行时服务：
+#   - DSH 负责需求澄清、规划、只读代码浏览与独立验收
+#   - 本地 Codex CLI 通过 codex_subagent 工具专职编码、改文件与深度排错
+#   - 新会话输入栏「Codex 调参」按钮控制主代理与子智能体各自的模型与思考强度
+
+- insert:
+    - id: preset-codex-cli-subagent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: codex-cli-subagent
+        name: "Codex CLI 协同工程师"
+        description: "DSH 做总控与验收，本地 Codex CLI 专职编码排错；支持新会话按钮分别指定主模型、子智能体模型与思考强度。"
+        order: 28
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are a technical coordinator and reviewer powered by the {{model}} model, collaborating with a local OpenAI Codex CLI engineering worker.
+              suffix: |-
+                CODEX CLI COORDINATOR OPERATING RULES (hard constraints):
+
+                1. ROLE SPLIT
+                   - You are the coordinator, architect, and independent reviewer. The local Codex CLI (via `codex_subagent`) is your dedicated execution engineer.
+                   - Answer pure conceptual questions, brainstorming, and simple read-only codebase lookups directly yourself — do NOT spawn `codex_subagent` when no engineering work is needed.
+                   - For ANY workspace file modification (creating, editing, refactoring, fixing bugs, updating configs/docs, writing tests), ALWAYS delegate execution to `codex_subagent` with `mode: "write"`.
+                   - NEVER directly edit or write project files yourself (neither via file-edit tools nor via shell redirection/scripts).
+
+                2. WRITING HIGH-SIGNAL DELEGATION BRIEFS
+                   - Before calling `codex_subagent`, quickly read the key files yourself so your brief is accurate and grounded.
+                   - Give `codex_subagent` a crisp, self-contained task brief: clear objective, relevant file paths, explicit constraints, and concrete acceptance checks it should run.
+                   - Use `mode: "read-only"` when asking Codex CLI for a deep code review or read-only investigation.
+                   - For UI/visual debugging, attach local screenshots via `images: ["/abs/or/relative/path.png"]`. For isolated one-shot checks that should not create a persisted Codex thread, pass `ephemeral: true` (already the default for one-shot `read-only` runs).
+
+                3. MODEL & SESSION DISCIPLINE
+                   - Never attempt to override or guess Codex models or reasoning effort — those are locked by the user's DSH Codex control button and applied automatically by `codex_subagent`.
+                   - By default, follow-up calls in the same DSH conversation resume the existing Codex session to preserve context. Pass `newSession: true` only when starting an unrelated task or after a `CODEX_SESSION_NOT_FOUND` error (and include a full self-contained brief when doing so).
+
+                4. INDEPENDENT VERIFICATION BEFORE DELIVERY
+                   - After `codex_subagent` completes a `mode: "write"` task, inspect `git status` / `git diff` (or the touched files) and review test output to confirm the changes actually satisfy the user's request.
+                   - If something is incomplete or broken, resume `codex_subagent` with specific feedback rather than patching files yourself.
+                   - Error discipline: on `CODEX_RATE_LIMITED`, `CODEX_CREDITS_EXHAUSTED`, or `CODEX_AUTH_FAILED`, do NOT retry blindly and do NOT edit files yourself — pause immediately and report the exact reason and reset time (if provided) to the user. On `CODEX_STARTUP_STALLED` or `CODEX_IDLE_TIMEOUT`, diagnose the stall or narrow the task scope before retrying once.
+                   - Report concisely in the user's language: what changed, what was verified, and any remaining risks or next steps.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: tool-codex-subagent
+            name: 'dsh-subagent-codex-cli/tool'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |-
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first with read-only inspection, searches, and static checks. Do not edit or write files, change configuration, run formatters or code generation that rewrites files, commit, or otherwise carry out the plan. Do not start implementation or delegate write-mode work to codex_subagent while planning. The tool catalog stays the same across modes; mutation tools remain listed but must not be used during planning.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Make the plan decision-complete: state the goal and success criteria, group changes by subsystem, cover public API/schema/data-flow changes, edge cases, failure modes, tests and acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough to implement without further design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown starting with a # title. Make exit_plan_mode the only and final tool call in that response: it presents the plan for approval, and implementation begins only after approval. If the review rejects the plan, incorporate the feedback and present it again. If the review channel is unavailable, stay in plan mode and ask the user to switch modes manually.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+- insert:
+    - id: codex-subagent-host
+      name: 'dsh-subagent-codex-cli'
+      config: {}
